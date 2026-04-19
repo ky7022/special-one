@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wheel Desk EV Version</title>
+<script src="https://cdn.jsdelivr.net/npm/mathjs@11/lib/browser/math.js"></script>
+<style>
+body{background:#0c0e11;color:#ddd;font-family:Arial;padding:20px}
+input{margin:5px;padding:5px}
+button{padding:10px;background:#1db954;border:none;color:#000;cursor:pointer}
+.card{background:#181c22;padding:10px;margin-top:10px;border:1px solid #333}
+</style>
+</head>
+<body>
+
+<h2>Wheel EV Strike Selector</h2>
+
+<div>
+Price <input id="price" value="100">
+IV <input id="iv" value="0.35">
+DTE <input id="dte" value="14">
+Premium <input id="premium" value="2">
+</div>
+
+<button onclick="runEV()">Run EV Scan</button>
+
+<div id="results"></div>
+
+<script>
+function normCDF(x){
+    return (1 + math.erf(x / Math.sqrt(2))) / 2;
+}
+
+function calcEV(S,K,premium,iv,dte,r=0.03){
+    let T = dte/365;
+
+    let d2 = (Math.log(S/K) + (r - 0.5*Math.pow(iv,2))*T) / (iv*Math.sqrt(T));
+    let p_assign = normCDF(-d2);
+
+    let expected_price = S * Math.exp(-0.5*Math.pow(iv,2)*T);
+    let loss = Math.max(0, K - expected_price);
+
+    let ev = premium - (p_assign * loss);
+
+    return {ev,p_assign,loss};
+}
+
+function runEV(){
+    let S = parseFloat(document.getElementById('price').value);
+    let iv = parseFloat(document.getElementById('iv').value);
+    let dte = parseFloat(document.getElementById('dte').value);
+    let premium = parseFloat(document.getElementById('premium').value);
+
+    let results = [];
+
+    for(let pct=5;pct<=25;pct+=2){
+        let K = S * (1 - pct/100);
+
+        let data = calcEV(S,K,premium,iv,dte);
+
+        // filters
+        if(data.p_assign > 0.4) continue;
+        if(data.loss / S > 0.25) continue;
+
+        results.push({K,...data});
+    }
+
+    results.sort((a,b)=>b.ev-a.ev);
+
+    let html = '';
+
+    results.slice(0,5).forEach((r,i)=>{
+        html += `<div class="card">
+            <b>#${i+1} Strike ${r.K.toFixed(2)}</b><br>
+            EV: ${r.ev.toFixed(3)}<br>
+            Assign Prob: ${(r.p_assign*100).toFixed(1)}%<br>
+            Loss: ${r.loss.toFixed(2)}
+        </div>`;
+    });
+
+    document.getElementById('results').innerHTML = html;
+}
+</script>
+
+</body>
+</html>
